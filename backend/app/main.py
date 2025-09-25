@@ -1,13 +1,22 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.sessions import SessionMiddleware
 import logging
 
-from app.config import settings
-from app.database import engine, Base
-from app.routes import auth, user, sso
+from .config import settings
+from .database import engine, Base
+from .routes import auth, user, sso
+from .core.container import Container
+from .exceptions.base import AppException
+from .exceptions.handlers import (
+    app_exception_handler,
+    validation_exception_handler,
+    sqlalchemy_exception_handler,
+    http_exception_handler,
+    generic_exception_handler
+)
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -20,14 +29,26 @@ try:
 except SQLAlchemyError as e:
     logger.error(f"Error creating database tables: {e}")
 
+# Initialize DI container
+container = Container()
+container.wire(modules=[
+    "app.routes.auth",
+    "app.routes.user", 
+    "app.routes.sso",
+    "app.middleware.auth_middleware"
+])
+
 # Create FastAPI app
 app = FastAPI(
     title="AI Desktop Login App API",
-    description="A secure login application with JWT authentication",
-    version="1.0.0",
+    description="A secure login application with JWT authentication and SOLID architecture",
+    version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc"
 )
+
+# Set container as app state for access in routes
+app.container = container
 app.add_middleware(
     SessionMiddleware, 
     secret_key=settings.SECRET_KEY
@@ -42,19 +63,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Register exception handlers
+app.add_exception_handler(AppException, app_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(SQLAlchemyError, sqlalchemy_exception_handler)
+app.add_exception_handler(HTTPException, http_exception_handler)
+app.add_exception_handler(Exception, generic_exception_handler)
+
 # Include routers
 app.include_router(auth.router, prefix="/api")
 app.include_router(user.router, prefix="/api")
 app.include_router(sso.router, prefix="/api")
-
-# Global exception handler
-@app.exception_handler(Exception)
-async def global_exception_handler(request, exc):
-    logger.error(f"Global exception handler caught: {exc}")
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "Internal server error"}
-    )
 
 # Health check endpoint
 @app.get("/")
