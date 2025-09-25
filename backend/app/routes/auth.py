@@ -61,8 +61,22 @@ async def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
             detail="User account is deactivated"
         )
     
-    access_token = create_access_token(data={"sub": user.email})
-    refresh_token = create_refresh_token(data={"sub": user.email})
+    # Prevent admin users from using regular login
+    if user.is_admin():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Please use the admin login portal"
+        )
+    
+    # Create token with USER ID (not email!)
+    access_token = create_access_token(data={
+        "sub": str(user.id),
+        "type": user.user_type.value
+    })
+    refresh_token = create_refresh_token(data={
+        "sub": str(user.id),
+        "type": user.user_type.value
+    })
     
     return {
         "access_token": access_token,
@@ -73,24 +87,49 @@ async def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
 @router.post("/refresh", response_model=Token)
 async def refresh_token(token_data: RefreshTokenRequest, db: Session = Depends(get_db)):
     """Refresh access token using refresh token."""
-    email = verify_refresh_token(token_data.refresh_token)
+    # Note: We need to update refresh token handling too
+    # For now, decode the full token payload to get user ID
+    from app.auth.jwt_handler import decode_token
+    payload = decode_token(token_data.refresh_token)
     
-    if email is None:
+    if payload is None or payload.get("type") != "refresh":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid refresh token"
         )
     
-    user = db.query(User).filter(User.email == email).first()
+    # Get user ID from token
+    user_id_str = payload.get("sub")
+    if user_id_str is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token payload"
+        )
+    
+    try:
+        user_id = int(user_id_str)
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid user ID in refresh token"
+        )
+    
+    user = db.query(User).filter(User.id == user_id).first()
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive"
         )
     
-    # Create new tokens
-    access_token = create_access_token(data={"sub": user.email})
-    refresh_token = create_refresh_token(data={"sub": user.email})
+    # Create new tokens with USER ID
+    access_token = create_access_token(data={
+        "sub": str(user.id),
+        "type": user.user_type.value
+    })
+    refresh_token = create_refresh_token(data={
+        "sub": str(user.id),
+        "type": user.user_type.value
+    })
     
     return {
         "access_token": access_token,

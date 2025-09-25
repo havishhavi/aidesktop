@@ -24,30 +24,37 @@ def create_refresh_token(data: dict) -> str:
     return encoded_jwt
 
 def verify_token(token: str) -> Optional[str]:
-    """Verify a JWT token and return the subject (email)."""
+    """Verify a JWT token and return the subject (user_id as string).
+    
+    Note: This function returns user_id as string, not email!
+    For new code, prefer using decode_token() for full payload.
+    """
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        email: str = payload.get("sub")
-        token_type: str = payload.get("type")
+        user_id: str = payload.get("sub")
         
-        if email is None:
+        if user_id is None:
             return None
             
-        return email
+        return user_id
     except JWTError:
         return None
 
 def verify_refresh_token(token: str) -> Optional[str]:
-    """Verify a refresh token and return the subject (email)."""
+    """Verify a refresh token and return the subject (user_id as string).
+    
+    Note: This function returns user_id as string, not email!
+    For new code, prefer using decode_token() for full payload.
+    """
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        email: str = payload.get("sub")
+        user_id: str = payload.get("sub")
         token_type: str = payload.get("type")
         
-        if email is None or token_type != "refresh":
+        if user_id is None or token_type != "refresh":
             return None
             
-        return email
+        return user_id
     except JWTError:
         return None
 

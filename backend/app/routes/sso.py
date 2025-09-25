@@ -50,8 +50,11 @@ async def auth_callback(request: Request, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
     
-    # Create an access token for the user
-    access_token = create_access_token(data={"sub": user.email})
+    # Create an access token for the user with USER ID
+    access_token = create_access_token(data={
+        "sub": str(user.id),
+        "type": user.user_type.value
+    })
     
     # Create frontend URL for redirect with token
     frontend_url = f"{settings.FRONTEND_URL}/sso-callback?token={access_token}"

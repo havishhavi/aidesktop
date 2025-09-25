@@ -7,7 +7,7 @@ import logging
 
 from app.config import settings
 from app.database import engine, Base
-from app.routes import auth, user, sso
+from app.routes import auth, user, sso, admin_auth, admin_portal
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -46,6 +46,8 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api")
 app.include_router(user.router, prefix="/api")
 app.include_router(sso.router, prefix="/api")
+app.include_router(admin_auth.router)  # Admin auth routes (already include /api/admin/auth prefix)
+app.include_router(admin_portal.router)  # Admin portal routes (already include /api/admin prefix)
 
 # Global exception handler
 @app.exception_handler(Exception)
